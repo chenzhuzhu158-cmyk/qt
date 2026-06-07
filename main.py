@@ -652,7 +652,8 @@ class HealthMonitorWindow(QMainWindow):
         super().__init__()
         screen = QApplication.primaryScreen()
         available = screen.availableGeometry() if screen else None
-        self.compact = bool(available and (available.width() < 1000 or available.height() < 720))
+        force_compact = os.environ.get("RADAR_COMPACT", "").strip() == "1"
+        self.compact = force_compact or bool(available and (available.width() < 1000 or available.height() < 720))
         self.setWindowTitle("床旁非接触生命体征监测")
         if self.compact and available:
             self.resize(available.width(), available.height())
@@ -740,6 +741,36 @@ class HealthMonitorWindow(QMainWindow):
             self.monitor_status.frame_label["value"].setText(str(v.frame_count))
             self.monitor_status.parse_err_label["value"].setText(str(v.parse_error_count))
             self.monitor_status.crc_err_label["value"].setText(str(v.checksum_error_count))
+        if hasattr(self, "serial_panel"):
+            self.serial_panel.set_values(
+                {
+                    "exist": radar_iface.EXIST_TEXT.get(v.exist, "未知"),
+                    "motion_state": radar_iface.MOTION_TEXT.get(v.motion_state, "未知"),
+                    "motion_val": f"{v.motion_val}/100",
+                    "distance": f"{v.distance} cm",
+                    "position": f"X{v.x} Y{v.y} Z{v.z}",
+                    "heart_rate": f"{v.heart_rate} bpm",
+                    "breath_rate": f"{v.breath_rate} rpm",
+                    "breath_state": radar_iface.BREATH_STATE_TEXT.get(v.breath_state, "正常" if v.breath_state == 0 else "未知"),
+                    "bed": radar_iface.BED_TEXT.get(v.bed, "未知"),
+                    "sleep_state": radar_iface.SLEEP_STATE_TEXT.get(v.sleep_state, "未知"),
+                    "score": f"{v.score}%",
+                    "sleep_time": f"{v.total_sleep} min",
+                    "awake_light_deep": f"{v.awake_time}/{v.light_time}/{v.deep_time} min",
+                    "avg_vitals": f"{v.avg_breath} rpm / {v.avg_heart} bpm",
+                    "turn_over": f"{v.turn_over} 次",
+                    "motion_ratio": f"{v.big_motion_ratio}% / {v.small_motion_ratio}%",
+                    "apnea": f"{v.apnea} 次",
+                    "out_bed": f"{v.out_bed_time} / {v.out_bed_count} 次",
+                    "exception": radar_iface.SLEEP_EXCEPTION_TEXT.get(v.exception, "未知"),
+                    "rating": radar_iface.SLEEP_RATING_TEXT.get(v.rating, "未知"),
+                    "struggle": radar_iface.STRUGGLE_TEXT.get(v.struggle, "未知"),
+                    "nobody_timer": radar_iface.NOBODY_TIMER_TEXT.get(v.nobody_timer, "未知"),
+                    "frames": v.frame_count,
+                    "errors": f"{v.parse_error_count} / {v.checksum_error_count}",
+                }
+            )
+            self.serial_panel.set_hex(v.last_frame_hex)
 
     def _sidebar(self):
         sidebar = QFrame()
@@ -1197,11 +1228,14 @@ class HealthMonitorWindow(QMainWindow):
             status.setColumnStretch(column, 1)
         layout.addLayout(status, 0, 0, 1, 2)
 
-        logs = Card()
-        logs_layout = QVBoxLayout(logs)
-        logs_layout.setContentsMargins(16, 12, 16, 12)
-        logs_layout.setSpacing(8)
-        logs_layout.addWidget(QLabel("运行日志"))
+        self.serial_panel = SerialDataPanel()
+        layout.addWidget(self.serial_panel, 1, 0)
+
+        side = Card()
+        side_layout = QVBoxLayout(side)
+        side_layout.setContentsMargins(16, 12, 16, 12)
+        side_layout.setSpacing(8)
+        side_layout.addWidget(QLabel("运行日志"))
         for line in [
             "● 串口 /dev/ttyS9 已打开，等待雷达帧",
             "● 初始化人体存在、心率、呼吸、睡眠监测",
@@ -1213,15 +1247,9 @@ class HealthMonitorWindow(QMainWindow):
             label = QLabel(line)
             label.setObjectName("LogLine")
             label.setWordWrap(True)
-            logs_layout.addWidget(label)
-        logs_layout.addStretch()
-        layout.addWidget(logs, 1, 0)
-
-        config = Card()
-        config_layout = QVBoxLayout(config)
-        config_layout.setContentsMargins(16, 12, 16, 12)
-        config_layout.setSpacing(8)
-        config_layout.addWidget(QLabel("板端参数"))
+            side_layout.addWidget(label)
+        side_layout.addSpacing(8)
+        side_layout.addWidget(QLabel("板端参数"))
         for line in [
             "串口设备      /dev/ttyS9",
             "波特率        115200",
@@ -1232,9 +1260,9 @@ class HealthMonitorWindow(QMainWindow):
         ]:
             label = QLabel(line)
             label.setObjectName("ConfigLine")
-            config_layout.addWidget(label)
-        config_layout.addStretch()
-        layout.addWidget(config, 1, 1)
+            side_layout.addWidget(label)
+        side_layout.addStretch()
+        layout.addWidget(side, 1, 1)
 
         summary = MonitorStatusBar(compact=True)
         summary.alarm_label["value"].setText("98.6 fps")

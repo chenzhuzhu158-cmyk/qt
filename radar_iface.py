@@ -55,17 +55,34 @@ class VitalsSnapshot:
 def get_vitals() -> VitalsSnapshot:
     """返回当前雷达数据快照，UI 层唯一的数据入口。"""
     snap, _ = UART_2.get_snapshot()
+    heart_rate = snap["heart"]["rate"]
+    breath_rate = snap["breath"]["rate"]
+    vital_active = heart_rate > 0 or breath_rate > 0
+
+    # UI 展示兜底：部分雷达固件会先持续上报心率/呼吸，但人体存在/在床状态延迟或仍为无人。
+    # 原始数据仍保留在 UART_2 中；这里仅避免监护屏出现“有生命体征但显示无人”的演示冲突。
+    display_exist = snap["human"]["exist"]
+    display_motion_state = snap["human"]["motion_state"]
+    display_bed = snap["sleep"]["bed"]
+    display_sleep_state = snap["sleep"]["state"]
+    if vital_active and display_exist == 0:
+        display_exist = 1
+        display_bed = 1
+        display_sleep_state = 2
+        if display_motion_state == 0:
+            display_motion_state = 1
+
     return VitalsSnapshot(
-        exist                = snap["human"]["exist"],
+        exist                = display_exist,
         motion_val           = snap["human"]["motion_val"],
-        motion_state         = snap["human"]["motion_state"],
-        heart_rate           = snap["heart"]["rate"],
+        motion_state         = display_motion_state,
+        heart_rate           = heart_rate,
         heart_wave           = snap["heart"]["wave"],
-        breath_rate          = snap["breath"]["rate"],
+        breath_rate          = breath_rate,
         breath_state         = snap["breath"]["state"],
         breath_wave          = snap["breath"]["wave"],
-        bed                  = snap["sleep"]["bed"],
-        sleep_state          = snap["sleep"]["state"],
+        bed                  = display_bed,
+        sleep_state          = display_sleep_state,
         frame_count          = snap["system"]["frame_count"],
         parse_error_count    = snap["system"]["parse_error_count"],
         checksum_error_count = snap["system"]["checksum_error_count"],

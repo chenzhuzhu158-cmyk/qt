@@ -398,8 +398,9 @@ class RuntimeCard(Card):
 class MonitorStatusBar(Card):
     def __init__(self, compact: bool = False):
         super().__init__()
-        self.setMinimumHeight(78 if compact else 96)
-        self.setMaximumHeight(90 if compact else 112)
+        height = 78 if compact else 96
+        self.setMinimumHeight(height)
+        self.setMaximumHeight(height)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(16 if compact else 18, 10, 16 if compact else 18, 10)
         layout.setSpacing(16 if compact else 22)
@@ -427,7 +428,7 @@ class MonitorStatusBar(Card):
         title_label = QLabel(title)
         title_label.setObjectName("StatTitle")
         value_label = QLabel(value)
-        value_label.setStyleSheet(f"color: {color}; font-size: 18px; font-weight: 900;")
+        value_label.setStyleSheet(f"color: {color}; font-size: 16px; font-weight: 900;")
         value_label.setWordWrap(True)
         col.addWidget(title_label)
         col.addWidget(value_label)
@@ -439,67 +440,42 @@ class SerialDataPanel(Card):
         super().__init__()
         self.labels = {}
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 10, 14, 10)
-        layout.setSpacing(6)
+        layout.setContentsMargins(16, 12, 16, 12)
+        layout.setSpacing(7)
         title = QLabel("串口解析字段总览")
         title.setObjectName("SideTitle")
         layout.addWidget(title)
 
         grid = QGridLayout()
-        grid.setHorizontalSpacing(12)
-        grid.setVerticalSpacing(3)
-        fields = [
-            ("exist", "人体存在"),
-            ("motion_state", "运动状态"),
-            ("motion_val", "体动强度"),
-            ("distance", "距离"),
-            ("position", "方位"),
-            ("heart_rate", "心率"),
-            ("breath_rate", "呼吸频率"),
-            ("breath_state", "呼吸状态"),
-            ("bed", "在床状态"),
-            ("sleep_state", "睡眠状态"),
-            ("score", "睡眠评分"),
-            ("sleep_time", "睡眠时长"),
-            ("awake_light_deep", "清/浅/深"),
-            ("avg_vitals", "均呼/均心"),
-            ("turn_over", "翻身次数"),
-            ("motion_ratio", "体动占比"),
-            ("apnea", "呼吸暂停"),
-            ("out_bed", "离床"),
-            ("exception", "睡眠异常"),
-            ("rating", "睡眠评级"),
-            ("struggle", "异常挣扎"),
-            ("nobody_timer", "无人计时"),
-            ("frames", "有效帧"),
-            ("errors", "解析/CRC"),
+        grid.setHorizontalSpacing(18)
+        grid.setVerticalSpacing(4)
+        groups = [
+            ("人体", [("exist", "存在"), ("motion_state", "运动"), ("motion_val", "体动"), ("distance", "距离"), ("position", "方位")]),
+            ("生命体征", [("heart_rate", "心率"), ("breath_rate", "呼吸"), ("breath_state", "呼吸状态"), ("heart_wave_len", "心率波形"), ("breath_wave_len", "呼吸波形")]),
+            ("睡眠", [("bed", "在床"), ("sleep_state", "状态"), ("score", "评分"), ("sleep_time", "总时长"), ("turn_apnea", "翻身/暂停")]),
+            ("系统", [("frames", "有效帧"), ("errors", "解析/CRC"), ("rating", "评级"), ("exception", "异常"), ("last_update", "更新")]),
         ]
-        for index, (key, label_text) in enumerate(fields):
-            row = index // 2
-            col = (index % 2) * 2
-            name = QLabel(label_text)
-            name.setObjectName("SmallText")
-            value = QLabel("-")
-            value.setObjectName("DenseValue")
-            value.setWordWrap(False)
-            grid.addWidget(name, row, col)
-            grid.addWidget(value, row, col + 1)
-            self.labels[key] = value
+        for group_index, (group_title, fields) in enumerate(groups):
+            base_col = (group_index % 2) * 2
+            base_row = (group_index // 2) * 7
+            header = QLabel(group_title)
+            header.setObjectName("FieldGroupTitle")
+            grid.addWidget(header, base_row, base_col, 1, 2)
+            for offset, (key, label_text) in enumerate(fields, start=1):
+                name = QLabel(label_text)
+                name.setObjectName("SmallText")
+                value = QLabel("-")
+                value.setObjectName("DenseValue")
+                value.setWordWrap(False)
+                grid.addWidget(name, base_row + offset, base_col)
+                grid.addWidget(value, base_row + offset, base_col + 1)
+                self.labels[key] = value
         layout.addLayout(grid, 1)
-
-        self.hex_label = QLabel("-")
-        self.hex_label.setObjectName("HexLine")
-        self.hex_label.setWordWrap(True)
-        layout.addWidget(QLabel("最后一帧 HEX"))
-        layout.addWidget(self.hex_label)
 
     def set_values(self, values: dict):
         for key, value in values.items():
             if key in self.labels:
                 self.labels[key].setText(str(value))
-
-    def set_hex(self, text: str):
-        self.hex_label.setText(text or "-")
 
 
 class SideCard(Card):
@@ -752,15 +728,16 @@ class HealthMonitorWindow(QMainWindow):
                     "heart_rate": f"{v.heart_rate} bpm",
                     "breath_rate": f"{v.breath_rate} rpm",
                     "breath_state": radar_iface.BREATH_STATE_TEXT.get(v.breath_state, "正常" if v.breath_state == 0 else "未知"),
+                    "heart_wave_len": f"{len(v.heart_wave)} 点",
+                    "breath_wave_len": f"{len(v.breath_wave)} 点",
                     "bed": radar_iface.BED_TEXT.get(v.bed, "未知"),
                     "sleep_state": radar_iface.SLEEP_STATE_TEXT.get(v.sleep_state, "未知"),
                     "score": f"{v.score}%",
                     "sleep_time": f"{v.total_sleep} min",
                     "awake_light_deep": f"{v.awake_time}/{v.light_time}/{v.deep_time} min",
                     "avg_vitals": f"{v.avg_breath} rpm / {v.avg_heart} bpm",
-                    "turn_over": f"{v.turn_over} 次",
+                    "turn_apnea": f"{v.turn_over} / {v.apnea}",
                     "motion_ratio": f"{v.big_motion_ratio}% / {v.small_motion_ratio}%",
-                    "apnea": f"{v.apnea} 次",
                     "out_bed": f"{v.out_bed_time} / {v.out_bed_count} 次",
                     "exception": radar_iface.SLEEP_EXCEPTION_TEXT.get(v.exception, "未知"),
                     "rating": radar_iface.SLEEP_RATING_TEXT.get(v.rating, "未知"),
@@ -768,9 +745,11 @@ class HealthMonitorWindow(QMainWindow):
                     "nobody_timer": radar_iface.NOBODY_TIMER_TEXT.get(v.nobody_timer, "未知"),
                     "frames": v.frame_count,
                     "errors": f"{v.parse_error_count} / {v.checksum_error_count}",
+                    "last_update": "1s",
                 }
             )
-            self.serial_panel.set_hex(v.last_frame_hex)
+        if hasattr(self, "last_hex_label"):
+            self.last_hex_label.setText(v.last_frame_hex or "-")
 
     def _sidebar(self):
         sidebar = QFrame()
@@ -1224,6 +1203,7 @@ class HealthMonitorWindow(QMainWindow):
             DeviceStatusCard("▤", ORANGE, "#FFF4E6", "API服务", "正常", "端口：8000", "接口：/radar", compact=True),
         ]
         for column, card in enumerate(status_cards):
+            card.setFixedHeight(104)
             status.addWidget(card, 0, column)
             status.setColumnStretch(column, 1)
         layout.addLayout(status, 0, 0, 1, 2)
@@ -1235,14 +1215,19 @@ class HealthMonitorWindow(QMainWindow):
         side_layout = QVBoxLayout(side)
         side_layout.setContentsMargins(16, 12, 16, 12)
         side_layout.setSpacing(8)
-        side_layout.addWidget(QLabel("运行日志"))
+        side_layout.addWidget(QLabel("最后一帧 HEX"))
+        self.last_hex_label = QLabel("-")
+        self.last_hex_label.setObjectName("HexLine")
+        self.last_hex_label.setWordWrap(True)
+        self.last_hex_label.setMaximumHeight(62)
+        side_layout.addWidget(self.last_hex_label)
+        side_layout.addSpacing(4)
+        side_layout.addWidget(QLabel("运行状态"))
         for line in [
-            "● 串口 /dev/ttyS9 已打开，等待雷达帧",
-            "● 初始化人体存在、心率、呼吸、睡眠监测",
-            "● 心率/呼吸波形查询线程运行中",
-            "● FastAPI 服务监听 0.0.0.0:8000",
-            "● UI 每秒刷新一次雷达快照",
-            "● 如无数据，请检查雷达供电和 TX/RX 接线",
+            "● 串口 /dev/ttyS9",
+            "● 波特率 115200",
+            "● FastAPI :8000",
+            "● UI 1s 刷新",
         ]:
             label = QLabel(line)
             label.setObjectName("LogLine")
@@ -1251,12 +1236,9 @@ class HealthMonitorWindow(QMainWindow):
         side_layout.addSpacing(8)
         side_layout.addWidget(QLabel("板端参数"))
         for line in [
-            "串口设备      /dev/ttyS9",
-            "波特率        115200",
-            "API端口       8000",
-            "波形缓存      300点",
-            "采样周期      200 ms",
-            "启动脚本      ./run_board.sh",
+            "波形缓存    300点",
+            "采样周期    200 ms",
+            "启动脚本    ./run_board.sh",
         ]:
             label = QLabel(line)
             label.setObjectName("ConfigLine")
@@ -1447,23 +1429,29 @@ class HealthMonitorWindow(QMainWindow):
             }}
             QLabel#DenseValue {{
                 color: #111827;
-                font-size: 12px;
+                font-size: 11px;
                 font-weight: 800;
+            }}
+            QLabel#FieldGroupTitle {{
+                color: {BLUE};
+                font-size: 13px;
+                font-weight: 900;
+                padding-top: 4px;
             }}
             QLabel#HexLine {{
                 color: #46536A;
                 font-family: Consolas, "Microsoft YaHei UI";
-                font-size: 11px;
+                font-size: 10px;
                 border: 1px solid {LINE};
                 border-radius: 5px;
-                padding: 6px 8px;
+                padding: 6px 7px;
                 background: #FBFDFF;
             }}
             QLabel#ConfigLine {{
                 color: #46536A;
                 border: 1px solid {LINE};
                 border-radius: 5px;
-                padding: 8px 10px;
+                padding: 6px 8px;
                 background: #FBFDFF;
             }}
             QPushButton#SaveButton {{

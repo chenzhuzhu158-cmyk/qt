@@ -46,10 +46,25 @@ History compact page:
 Device compact page:
 
 - Top row: radar link, serial status, parser status, API service.
-- Middle left: recent runtime logs.
-- Middle right: board parameters, using `/dev/ttyS9`, `115200`, and API port `8000`.
+- Middle left: grouped serial field overview. Groups are human, vital signs, sleep, and system.
+- Middle right: last frame HEX, runtime status, and board parameters using `/dev/ttyS9`, `115200`, and API port `8000`.
 - Bottom status bar: frame rate, CRC errors, parse errors, serial, and API.
 - Remove unrelated video/RTSP/MQTT emphasis from the compact board page.
+
+## Revision: Fixed Screen Discipline
+
+For the 1024x600 board screen, compact pages use one consistent frame:
+
+- left navigation: 142px, unchanged;
+- titlebar: 54px;
+- page margin: 12px;
+- section gap: 12px;
+- top summary/status row: 104px;
+- bottom status bar: 78px;
+- middle content consumes remaining height;
+- no scroll areas in compact mode;
+- serial fields are grouped and capped to avoid dense three-column tables;
+- HEX is shown separately and limited to a short visual block.
 
 ## Validation
 

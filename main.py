@@ -1445,6 +1445,20 @@ class HealthMonitorWindow(QMainWindow):
                 color: {GREEN};
                 font-size: 12px;
             }}
+            QLabel#DenseValue {{
+                color: #111827;
+                font-size: 12px;
+                font-weight: 800;
+            }}
+            QLabel#HexLine {{
+                color: #46536A;
+                font-family: Consolas, "Microsoft YaHei UI";
+                font-size: 11px;
+                border: 1px solid {LINE};
+                border-radius: 5px;
+                padding: 6px 8px;
+                background: #FBFDFF;
+            }}
             QLabel#ConfigLine {{
                 color: #46536A;
                 border: 1px solid {LINE};

@@ -1,4 +1,6 @@
-# 床旁非接触生命体征监测 - Python Qt 版
+# qt
+
+嵌入式比赛：床旁非接触生命体征监测 Python Qt 版。
 
 这个版本使用 Python 3.11 + PySide6 实现，适合作为后续迁移到 RK3588 / Linux Qt 的界面原型。
 

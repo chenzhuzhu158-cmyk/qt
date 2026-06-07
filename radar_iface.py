@@ -4,19 +4,33 @@
 # 后期新增字段：在 VitalsSnapshot 加属性 + 在 get_vitals() 里赋值即可。
 # =========================================================
 
+import math
+import os
+import time
 from dataclasses import dataclass, field
 from typing import List
 
-import UART_2
+MOCK_MODE = os.environ.get("RADAR_MOCK", "").strip() == "1"
+
+if not MOCK_MODE:
+    import UART_2
+else:
+    UART_2 = None
 
 # =========================================================
 # 文本映射 — UI 层通过本文件统一访问，不直接引用 UART_2 常量
 # =========================================================
-EXIST_TEXT       = UART_2.HUMAN_EXIST_TEXT    # {0: "无人", 1: "有人"}
-MOTION_TEXT      = UART_2.MOVE_STATE_TEXT     # {0: "无人", 1: "静止", 2: "活跃"}
-BREATH_STATE_TEXT = UART_2.BREATH_STATE_TEXT  # {1:"正常", 2:"呼吸过高", 3:"呼吸过低", 4:"无呼吸"}
-BED_TEXT         = UART_2.BED_STATE_TEXT      # {0:"离床", 1:"入床", 2:"无"}
-SLEEP_STATE_TEXT = UART_2.SLEEP_STATE_TEXT    # {0:"深睡", 1:"浅睡", 2:"清醒", 3:"无人"}
+EXIST_TEXT       = UART_2.HUMAN_EXIST_TEXT if UART_2 else {0: "无人", 1: "有人"}
+MOTION_TEXT      = UART_2.MOVE_STATE_TEXT if UART_2 else {0: "无人", 1: "静止", 2: "活跃"}
+BREATH_STATE_TEXT = UART_2.BREATH_STATE_TEXT if UART_2 else {1: "正常", 2: "呼吸过高", 3: "呼吸过低", 4: "无呼吸"}
+BED_TEXT         = UART_2.BED_STATE_TEXT if UART_2 else {0: "离床", 1: "入床", 2: "无"}
+SLEEP_STATE_TEXT = UART_2.SLEEP_STATE_TEXT if UART_2 else {0: "深睡", 1: "浅睡", 2: "清醒", 3: "无人"}
+SLEEP_EXCEPTION_TEXT = (
+    UART_2.SLEEP_EXCEPTION_TEXT if UART_2 else {0: "睡眠不足4小时", 1: "睡眠超过12小时", 2: "长时间异常无人", 3: "无异常"}
+)
+SLEEP_RATING_TEXT = UART_2.SLEEP_RATING_TEXT if UART_2 else {0: "无", 1: "良好", 2: "一般", 3: "较差"}
+STRUGGLE_TEXT = UART_2.STRUGGLE_TEXT if UART_2 else {0: "无", 1: "有"}
+NOBODY_TIMER_TEXT = UART_2.NOBODY_TIMER_TEXT if UART_2 else {0: "关闭", 1: "开启"}
 
 
 # =========================================================
@@ -29,6 +43,10 @@ class VitalsSnapshot:
     exist: int = 0          # 0=无人  1=有人
     motion_val: int = 0     # 体动强度 0~100
     motion_state: int = 0   # 0=无人  1=静止  2=活跃
+    distance: int = 0        # cm
+    x: int = 0               # cm
+    y: int = 0               # cm
+    z: int = 0               # cm
 
     # ---------- 心率 ----------
     heart_rate: int = 0                          # bpm
@@ -42,11 +60,87 @@ class VitalsSnapshot:
     # ---------- 睡眠 / 在床 ----------
     bed: int = 0            # 0=离床  1=入床  2=无
     sleep_state: int = 3    # 0=深睡  1=浅睡  2=清醒  3=无人
+    awake_time: int = 0
+    light_time: int = 0
+    deep_time: int = 0
+    score: int = 0
+    avg_breath: int = 0
+    avg_heart: int = 0
+    turn_over: int = 0
+    big_motion_ratio: int = 0
+    small_motion_ratio: int = 0
+    apnea: int = 0
+    total_sleep: int = 0
+    awake_ratio: int = 0
+    light_ratio: int = 0
+    deep_ratio: int = 0
+    out_bed_time: int = 0
+    out_bed_count: int = 0
+    exception: int = 3
+    rating: int = 0
+    struggle: int = 0
+    nobody_timer: int = 0
 
     # ---------- 系统诊断 ----------
     frame_count: int = 0
     parse_error_count: int = 0
     checksum_error_count: int = 0
+    last_frame_hex: str = ""
+
+
+def _wave(length: int, phase: float, amplitude: int, drift: int = 0) -> List[int]:
+    return [
+        int(math.sin((i + phase) / 8.0) * amplitude + math.sin((i + phase) / 23.0) * drift)
+        for i in range(length)
+    ]
+
+
+def _mock_vitals() -> VitalsSnapshot:
+    t = time.time()
+    heart = 78 + int(math.sin(t / 4) * 4)
+    breath = 18 + int(math.sin(t / 5) * 2)
+    motion = 12 + int(abs(math.sin(t / 3)) * 28)
+    frames = int(t * 5) % 100000
+    return VitalsSnapshot(
+        exist=1,
+        motion_val=motion,
+        motion_state=1 if motion < 20 else 2,
+        distance=35 + int(math.sin(t / 6) * 4),
+        x=int(math.sin(t / 4) * 8),
+        y=28 + int(math.cos(t / 5) * 4),
+        z=0,
+        heart_rate=heart,
+        heart_wave=_wave(300, t * 8, 62, 10),
+        breath_rate=breath,
+        breath_state=1,
+        breath_wave=_wave(300, t * 5, 28, 7),
+        bed=1,
+        sleep_state=2,
+        awake_time=42,
+        light_time=236,
+        deep_time=178,
+        score=86,
+        avg_breath=16,
+        avg_heart=72,
+        turn_over=4,
+        big_motion_ratio=8,
+        small_motion_ratio=19,
+        apnea=0,
+        total_sleep=456,
+        awake_ratio=9,
+        light_ratio=52,
+        deep_ratio=39,
+        out_bed_time=6,
+        out_bed_count=1,
+        exception=3,
+        rating=1,
+        struggle=0,
+        nobody_timer=0,
+        frame_count=frames,
+        parse_error_count=0,
+        checksum_error_count=0,
+        last_frame_hex="53 59 85 02 00 01 4E 82 54 43",
+    )
 
 
 # =========================================================
@@ -54,6 +148,9 @@ class VitalsSnapshot:
 # =========================================================
 def get_vitals() -> VitalsSnapshot:
     """返回当前雷达数据快照，UI 层唯一的数据入口。"""
+    if MOCK_MODE:
+        return _mock_vitals()
+
     snap, _ = UART_2.get_snapshot()
     heart_rate = snap["heart"]["rate"]
     breath_rate = snap["breath"]["rate"]
@@ -76,6 +173,10 @@ def get_vitals() -> VitalsSnapshot:
         exist                = display_exist,
         motion_val           = snap["human"]["motion_val"],
         motion_state         = display_motion_state,
+        distance             = snap["human"]["distance"],
+        x                    = snap["human"]["x"],
+        y                    = snap["human"]["y"],
+        z                    = snap["human"]["z"],
         heart_rate           = heart_rate,
         heart_wave           = snap["heart"]["wave"],
         breath_rate          = breath_rate,
@@ -83,14 +184,37 @@ def get_vitals() -> VitalsSnapshot:
         breath_wave          = snap["breath"]["wave"],
         bed                  = display_bed,
         sleep_state          = display_sleep_state,
+        awake_time           = snap["sleep"]["awake_time"],
+        light_time           = snap["sleep"]["light_time"],
+        deep_time            = snap["sleep"]["deep_time"],
+        score                = snap["sleep"]["score"],
+        avg_breath           = snap["sleep"]["avg_breath"],
+        avg_heart            = snap["sleep"]["avg_heart"],
+        turn_over            = snap["sleep"]["turn_over"],
+        big_motion_ratio     = snap["sleep"]["big_motion_ratio"],
+        small_motion_ratio   = snap["sleep"]["small_motion_ratio"],
+        apnea                = snap["sleep"]["apnea"],
+        total_sleep          = snap["sleep"]["total_sleep"],
+        awake_ratio          = snap["sleep"]["awake_ratio"],
+        light_ratio          = snap["sleep"]["light_ratio"],
+        deep_ratio           = snap["sleep"]["deep_ratio"],
+        out_bed_time         = snap["sleep"]["out_bed_time"],
+        out_bed_count        = snap["sleep"]["out_bed_count"],
+        exception            = snap["sleep"]["exception"],
+        rating               = snap["sleep"]["rating"],
+        struggle             = snap["sleep"]["struggle"],
+        nobody_timer         = snap["sleep"]["nobody_timer"],
         frame_count          = snap["system"]["frame_count"],
         parse_error_count    = snap["system"]["parse_error_count"],
         checksum_error_count = snap["system"]["checksum_error_count"],
+        last_frame_hex       = snap["system"]["last_frame_hex"],
     )
 
 
 def start() -> None:
     """启动串口采集、API 服务及所有后台线程。由 main.py 在后台线程调用。"""
+    if MOCK_MODE:
+        return
     UART_2.start()
 
 
@@ -100,6 +224,10 @@ _start_error: str = ""
 def start_safe() -> None:
     """启动串口，失败时将错误信息写入 _start_error 供 UI 查询。"""
     global _start_error
+    if MOCK_MODE:
+        _start_error = ""
+        print("RADAR_MOCK=1：使用上位机模拟数据")
+        return
     try:
         UART_2.start()
     except Exception as e:

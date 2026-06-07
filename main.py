@@ -1,4 +1,5 @@
 import math
+import os
 import sys
 import threading
 
@@ -431,6 +432,74 @@ class MonitorStatusBar(Card):
         col.addWidget(title_label)
         col.addWidget(value_label)
         return {"box": box, "value": value_label}
+
+
+class SerialDataPanel(Card):
+    def __init__(self):
+        super().__init__()
+        self.labels = {}
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(14, 10, 14, 10)
+        layout.setSpacing(6)
+        title = QLabel("串口解析字段总览")
+        title.setObjectName("SideTitle")
+        layout.addWidget(title)
+
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(3)
+        fields = [
+            ("exist", "人体存在"),
+            ("motion_state", "运动状态"),
+            ("motion_val", "体动强度"),
+            ("distance", "距离"),
+            ("position", "方位"),
+            ("heart_rate", "心率"),
+            ("breath_rate", "呼吸频率"),
+            ("breath_state", "呼吸状态"),
+            ("bed", "在床状态"),
+            ("sleep_state", "睡眠状态"),
+            ("score", "睡眠评分"),
+            ("sleep_time", "睡眠时长"),
+            ("awake_light_deep", "清/浅/深"),
+            ("avg_vitals", "均呼/均心"),
+            ("turn_over", "翻身次数"),
+            ("motion_ratio", "体动占比"),
+            ("apnea", "呼吸暂停"),
+            ("out_bed", "离床"),
+            ("exception", "睡眠异常"),
+            ("rating", "睡眠评级"),
+            ("struggle", "异常挣扎"),
+            ("nobody_timer", "无人计时"),
+            ("frames", "有效帧"),
+            ("errors", "解析/CRC"),
+        ]
+        for index, (key, label_text) in enumerate(fields):
+            row = index // 2
+            col = (index % 2) * 2
+            name = QLabel(label_text)
+            name.setObjectName("SmallText")
+            value = QLabel("-")
+            value.setObjectName("DenseValue")
+            value.setWordWrap(False)
+            grid.addWidget(name, row, col)
+            grid.addWidget(value, row, col + 1)
+            self.labels[key] = value
+        layout.addLayout(grid, 1)
+
+        self.hex_label = QLabel("-")
+        self.hex_label.setObjectName("HexLine")
+        self.hex_label.setWordWrap(True)
+        layout.addWidget(QLabel("最后一帧 HEX"))
+        layout.addWidget(self.hex_label)
+
+    def set_values(self, values: dict):
+        for key, value in values.items():
+            if key in self.labels:
+                self.labels[key].setText(str(value))
+
+    def set_hex(self, text: str):
+        self.hex_label.setText(text or "-")
 
 
 class SideCard(Card):
